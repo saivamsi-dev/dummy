@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LinguaProto — Duolingo × Grammarly (Prototype)</title>
+<style>
+  /* ===== THEME TOKENS ===== */
+  :root{
+    --bg:#0b1020; --card:#121934; --ink:#e9ecff; --muted:#b8c0ff; --accent:#7c93ff;
+    --ok:#4cd964; --warn:#ffd166; --bad:#ff6b6b; --stroke:#2a3770; --field:#0e1430;
+    --chip:#1b2552;
+  }
+  /* Light theme overrides */
+  [data-theme="light"]{
+    --bg:#f7f8ff; --card:#ffffff; --ink:#111432; --muted:#4a55a1; --accent:#3950b8;
+    --ok:#18a957; --warn:#e6a700; --bad:#d94c4c; --stroke:#dfe4ff; --field:#f0f3ff;
+    --chip:#e9edff;
+  }
+
+  /* Respect system preference on very first load; JS will persist after */
+  @media (prefers-color-scheme: light){
+    :root:not(.theme-locked) [data-theme="dark"] & { } /* noop for specificity */
+  }
+
+  *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
+  body{margin:0;background:linear-gradient(160deg,var(--bg),var(--bg) 60%,var(--bg));color:var(--ink);transition:background .25s,color .25s}
+  .wrap{max-width:1100px;margin:32px auto;padding:0 16px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .brand{font-weight:800;letter-spacing:.3px}
+  .chip{background:var(--chip);color:var(--muted);padding:6px 10px;border-radius:999px;font-size:12px}
+  .grid{display:grid;gap:16px}
+  @media(min-width:900px){.grid{grid-template-columns:1.2fr .8fr}}
+  .card{background:var(--card);border:1px solid var(--stroke);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.10)}
+  .card h3{margin:0 0 10px 0}
+  .pad{padding:16px}
+  textarea{width:100%;min-height:180px;resize:vertical;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:var(--field);color:var(--ink);outline:none}
+  select, input[type=text], input[type=password]{width:100%;padding:10px;border-radius:12px;border:1px solid var(--stroke);background:var(--field);color:var(--ink);outline:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .btn{border:0;padding:10px 14px;border-radius:12px;font-weight:600;cursor:pointer;transition:transform .08s ease}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent);color:#fff}
+  [data-theme="light"] .btn.primary{color:#fff}
+  .btn.ghost{background:transparent;border:1px solid var(--accent);color:var(--ink)}
+  .btn.warn{background:var(--warn);color:#2b2b2b}
+  .btn.ok{background:var(--ok);color:#033a1d}
+  .badge{display:inline-block;padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid var(--stroke);background:var(--field);color:var(--muted)}
+  .list{display:grid;gap:8px}
+  .list .item{padding:10px;border:1px dashed var(--stroke);border-radius:12px;background:var(--field)}
+  .muted{color:var(--muted);font-size:13px}
+  .pill{padding:6px 10px;border-radius:12px;background:var(--field);border:1px solid var(--stroke)}
+  .kpi{display:flex;gap:10px;flex-wrap:wrap}
+  .kpi .tile{flex:1;min-width:140px;background:var(--field);border:1px solid var(--stroke);border-radius:14px;padding:12px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+  .hidden{display:none}
+  small.code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--field);border:1px solid var(--stroke);border-radius:8px;padding:2px 6px}
+
+  /* theme toggle button */
+  .theme-toggle{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--stroke);background:var(--field);color:var(--ink);border-radius:999px;padding:8px 12px}
+  .theme-toggle svg{width:18px;height:18px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="brand">LinguaProto</div>
+        <div class="muted">Write-up Checker + Guided English Learning (Duolingo-style)</div>
+      </div>
+      <div class="row" id="authArea">
+        <button id="themeBtn" class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+          <span id="themeIcon" aria-hidden="true"></span><span id="themeLabel" class="muted">Dark</span>
+        </button>
+        <span id="userChip" class="chip hidden"></span>
+        <button id="loginBtn" class="btn ghost">Login</button>
+        <button id="registerBtn" class="btn ghost">Register</button>
+        <button id="logoutBtn" class="btn warn hidden">Logout</button>
+      </div>
+    </header>
+
+    <!-- AUTH MODALS (minimal, inline) -->
+    <div id="authModals"></div>
+
+    <div class="grid">
+      <!-- Left: Analyzer -->
+      <section class="card pad">
+        <h3>1) Paste your write-up</h3>
+        <div class="muted">Prototype auto-detects type (Diary/Letter/Notice/Essay). You can override.</div>
+        <div style="margin:12px 0">
+          <textarea id="textInput" placeholder="Paste your text here..."></textarea>
+        </div>
+        <div class="row">
+          <div class="pill">Detected: <span id="detectedType" class="badge">—</span></div>
+          <div class="pill">
+            Override:
+            <select id="typeOverride" style="margin-left:8px">
+              <option value="">Auto</option>
+              <option>Diary</option>
+              <option>Formal Letter</option>
+              <option>Informal Letter</option>
+              <option>Notice</option>
+              <option>Essay</option>
+              <option>Article</option>
+            </select>
+          </div>
+          <button id="analyzeBtn" class="btn primary">Analyze & Recommend</button>
+        </div>
+
+        <div id="analysisArea" class="list" style="margin-top:14px"></div>
+      </section>
+
+      <!-- Right: Plan -->
+      <section class="card pad">
+        <h3>2) Your learning plan</h3>
+        <div id="planArea" class="list">
+          <div class="item muted">Paste text and click <b>Analyze</b> to see your level and course roadmap.</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Token -->
+    <div id="tokenBar" class="card pad hidden" style="margin-top:16px">
+      <h3>Session Token</h3>
+      <div class="row">
+        <span class="badge">Mock JWT</span>
+        <span id="tokenValue" class="muted"></span>
+      </div>
+      <div class="muted" style="margin-top:6px">Prototype only: token is generated on login and not sent anywhere.</div>
+    </div>
+
+    <!-- Help -->
+    <section class="card pad" style="margin-top:16px">
+      <h3>How detection works (prototype)</h3>
+      <ul class="muted">
+        <li><b>Diary</b>: looks for “dear diary”, first-person “I”, date patterns.</li>
+        <li><b>Formal letter</b>: “Respected Sir/Madam”, subject line, address/date blocks, sign-off.</li>
+        <li><b>Informal letter</b>: “Dear [Name]”, casual closings (“Take care”, “Love”).</li>
+        <li><b>Notice</b>: “NOTICE”, headline + date/place + who/what/when/where.</li>
+        <li><b>Essay/Article</b>: multiple paragraphs, generic title-like first line.</li>
+      </ul>
+      <div class="muted">If unsure, you can pick manually using <b>Override</b>.</div>
+    </section>
+  </div>
+
+<script>
+/* ========= THEME ========= */
+(function initTheme(){
+  // lock to avoid CSS @media interfering after we set
+  document.documentElement.classList.add('theme-locked');
+
+  const saved = localStorage.getItem('lp-theme');
+  const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  const theme = saved || (prefersLight ? 'light' : 'dark');
+  setTheme(theme);
+
+  $('themeBtn').addEventListener('click', ()=>{
+    const next = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem('lp-theme', next);
+  });
+
+  function setTheme(t){
+    document.documentElement.setAttribute('data-theme', t);
+    const icon = t==='dark' ? moonSvg() : sunSvg();
+    $('themeIcon').innerHTML = icon;
+    $('themeLabel').textContent = t==='dark' ? 'Dark' : 'Light';
+  }
+  function sunSvg(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;}
+  function moonSvg(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;}
+})();
+
+/* ========= UTIL ========= */
+function $(id){ return document.getElementById(id); }
+const sentences = (t)=> t.split(/(?<=[.!?])\s+/).filter(Boolean);
+const words = (t)=> t.trim().split(/\s+/).filter(Boolean);
+const cap = (s)=> s.charAt(0).toUpperCase()+s.slice(1);
+
+/* ========= AUTH (Dummy) ========= */
+function openModal(kind){
+  const box = document.createElement('div');
+  box.className='card pad';
+  box.style.position='fixed'; box.style.inset='0'; box.style.margin='auto'; box.style.maxWidth='420px'; box.style.height='fit-content'; box.style.zIndex=10;
+  box.innerHTML = `
+    <h3>${kind==='login'?'Login':'Register'}</h3>
+    <div class="list">
+      <div class="row"><input id="authUser" type="text" placeholder="Username" /></div>
+      <div class="row"><input id="authPass" type="password" placeholder="Password" /></div>
+      <div class="row">
+        <button id="authSubmit" class="btn primary">${cap(kind)}</button>
+        <button id="authCancel" class="btn ghost">Cancel</button>
+      </div>
+      <div class="muted">Prototype stores creds in <small class="code">localStorage</small>.</div>
+    </div>`;
+  $('authModals').appendChild(box);
+
+  $('authCancel').onclick=()=>box.remove();
+  $('authSubmit').onclick=()=>{
+    const u=$('authUser').value.trim(), p=$('authPass').value;
+    if(!u||!p){alert('Enter username & password'); return;}
+    if(kind==='register'){
+      const users = JSON.parse(localStorage.getItem('users')||'{}');
+      if(users[u]){alert('User exists. Try login.'); return;}
+      users[u]={pass:p};
+      localStorage.setItem('users', JSON.stringify(users));
+      alert('Registered! Now login.');
+      box.remove();
+    }else{
+      const users = JSON.parse(localStorage.getItem('users')||'{}');
+      if(!users[u] || users[u].pass!==p){alert('Invalid credentials');return;}
+      const token = 'mock.'+btoa(u+'.'+Date.now()).slice(0,16)+'.proto';
+      localStorage.setItem('session', JSON.stringify({u,token,ts:Date.now()}));
+      renderAuth();
+      box.remove();
+    }
+  };
+}
+
+function renderAuth(){
+  const session = JSON.parse(localStorage.getItem('session')||'null');
+  if(session){
+    $('userChip').classList.remove('hidden');
+    $('userChip').textContent='@'+session.u;
+    $('loginBtn').classList.add('hidden');
+    $('registerBtn').classList.add('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    $('tokenBar').classList.remove('hidden');
+    $('tokenValue').textContent=session.token;
+  }else{
+    $('userChip').classList.add('hidden');
+    $('loginBtn').classList.remove('hidden');
+    $('registerBtn').classList.remove('hidden');
+    $('logoutBtn').classList.add('hidden');
+    $('tokenBar').classList.add('hidden');
+  }
+}
+$('loginBtn').onclick=()=>openModal('login');
+$('registerBtn').onclick=()=>openModal('register');
+$('logoutBtn').onclick=()=>{localStorage.removeItem('session'); renderAuth();};
+renderAuth();
+
+/* ========= TYPE DETECTION ========= */
+function detectType(text){
+  const t = text.toLowerCase();
+  const hasDate = /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(t);
+  const dearDiary = /dear\s+diary/.test(t);
+  const dearName = /dear\s+[a-z]+/.test(t) && !/sir|madam/.test(t);
+  const respected = /respected\s+(sir|madam)/.test(t) || /subject\s*:/.test(t);
+  const notice = /\bnotice\b/.test(t) || (/this is to inform/.test(t) && /date|venue|place|time/.test(t));
+  const signoffFormal = /(yours faithfully|yours sincerely|regards)/.test(t);
+  const signoffInformal = /(take care|love|best wishes)/.test(t);
+  const lines = text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  const paraCount = text.split(/\n\s*\n/).filter(Boolean).length;
+
+  if(notice) return 'Notice';
+  if(dearDiary || (hasDate && /i\s/.test(t) && !respected)) return 'Diary';
+  if(respected || signoffFormal) return 'Formal Letter';
+  if(dearName || signoffInformal) return 'Informal Letter';
+  if(paraCount>=2 || (lines[0] && lines[0].split(' ').length<=7)) return 'Essay';
+  return 'Article';
+}
+
+/* ========= TEXT ANALYSIS ========= */
+function analyze(text){
+  const issues=[];
+  const sents = sentences(text);
+  const ws = words(text);
+
+  // 1) lowercase " i "
+  const iBad = /\bi\b/.test(text.replace(/\bi\./g,'')); // ignore i. (Roman)
+  if(iBad) issues.push({severity:'warn', msg:'Use capital “I” for the pronoun.'});
+
+  // 2) sentence ends with punctuation
+  const missingEnd = sents.filter(s=>!/[.!?]"?$/.test(s.trim())).length;
+  if(missingEnd>0) issues.push({severity:'bad', msg:`${missingEnd} sentence(s) do not end with proper punctuation.`});
+
+  // 3) Double/multiple spaces
+  if(/\s{2,}/.test(text)) issues.push({severity:'warn', msg:'Multiple consecutive spaces found.'});
+
+  // 4) Repeated words
+  const rep = (text.toLowerCase().match(/\b(\w+)\s+\1\b/g)||[]).length;
+  if(rep>0) issues.push({severity:'warn', msg:`Repeated adjacent words: found ${rep}.`});
+
+  // 5) Long / short sentences
+  const lenStats = sents.map(s=>s.trim().split(/\s+/).filter(Boolean).length);
+  const longS = lenStats.filter(n=>n>28).length;
+  const shortS = lenStats.filter(n=>n<5).length;
+  if(longS) issues.push({severity:'warn', msg:`${longS} very long sentence(s). Try splitting.`});
+  if(shortS) issues.push({severity:'warn', msg:`${shortS} very short sentence(s). Try combining.`});
+
+  // 6) Filler phrases
+  const fillers = ['basically','actually','literally','kinda','sort of','in order to'];
+  const fillerHits = fillers.filter(f=> new RegExp(`\\b${f}\\b`,'i').test(text)).length;
+  if(fillerHits) issues.push({severity:'warn', msg:`Filler words detected (${fillerHits}).`});
+
+  // 7) Simple subject-verb agreement heuristic
+  const heShe = (text.match(/\b(he|she|it)\s+(do|have|were)\b/gi)||[]).length;
+  if(heShe) issues.push({severity:'bad', msg:'Subject–verb agreement issue near “he/she/it”. Use does/has/was.'});
+
+  // Complexity proxy
+  const vocabRich = new Set(ws.map(w=>w.toLowerCase().replace(/[^a-z']/g,''))).size / Math.max(1, sents.length);
+  const mistakes = issues.filter(x=>x.severity!=='ok').length;
+
+  // Leveling
+  let level='Starter', color='bad';
+  if(mistakes<=3 && vocabRich>10) { level='Fluent'; color='ok'; }
+  else if(mistakes<=6 && vocabRich>7){ level='Builder'; color='warn'; }
+
+  return {issues, stats:{
+    sentences: sents.length, words: ws.length,
+    avgLen: (lenStats.reduce((a,b)=>a+b,0)/Math.max(1,lenStats.length)).toFixed(1),
+    vocabPerSentence: vocabRich.toFixed(1)
+  }, level, color};
+}
+
+/* ========= PLAN BUILDER ========= */
+function planFor(level, type){
+  const base = [
+    {name:'Phase 1 · Foundations', units:[
+      'Letters & Sounds (A–Z)','Nouns/Pronouns Basics','Articles (a/an/the)',
+      'Capitalization & Punctuation','Everyday Vocabulary 1'
+    ]},
+    {name:'Phase 2 · Grammar Builders', units:[
+      'Present/Past/Future – Simple','Prepositions & Conjunctions',
+      'Subject–Verb Agreement','Question Forms','Everyday Vocabulary 2'
+    ]},
+    {name:'Phase 3 · Sentence Craft', units:[
+      'Compound & Complex Sentences','Modifiers (Adjectives/Adverbs)',
+      'Active vs Passive','Cohesion: Linking words','Paragraph Structure'
+    ]},
+    {name:'Phase 4 · Genre Skills', units:[
+      'Diary Entry Format','Formal vs Informal Letter',
+      'Notice Writing (Who/What/When/Where)','Essay: Intro–Body–Conclusion',
+      'Article: Headline & Lead'
+    ]},
+    {name:'Phase 5 · Fluency & Style', units:[
+      'Tone & Register','Common Idioms','Paraphrasing & Summarizing',
+      'Proofreading Strategies','Timed Writing Drills'
+    ]}
+  ];
+  const boost = {
+    'Diary':['Reflective language','First-person narrative'],
+    'Formal Letter':['Salutation/Subject/Reference','Closings & Sign-off'],
+    'Informal Letter':['Colloquial tone control','Personal anecdotes'],
+    'Notice':['Concise info blocks','Layout & emphasis'],
+    'Essay':['Thesis statements','Transitions & arguments'],
+    'Article':['Hook/Lead','Inverted pyramid']
+  };
+  let order=[0,1,2,3,4];
+  if(level==='Starter') order=[0,1,2,3,4];
+  else if(level==='Builder') order=[1,2,0,3,4];
+  else order=[2,3,4,1,0];
+
+  const plan = order.map(i=>{
+    const ph = {...base[i]};
+    ph.units = ph.units.map(u=>({
+      name:u,
+      tasks:['1-min concept card','3 example sentences','5-question quiz','Mini practice (2 mins)']
+    }));
+    return ph;
+  });
+
+  if(boost[type]){
+    plan.unshift({
+      name:`Fast-Track · ${type}`,
+      units: boost[type].map(u=>({name:u,tasks:['Example → Imitate','Format checklist','Short practice']}))
+    });
+  }
+  return plan;
+}
+
+/* ========= RENDER ========= */
+function renderAnalysis(res, detected, typeFinal){
+  const area = $('analysisArea'); area.innerHTML='';
+  const kpi = document.createElement('div'); kpi.className='kpi';
+  kpi.innerHTML = `
+    <div class="tile"><div class="muted">Detected Type</div><div class="badge">${typeFinal}</div></div>
+    <div class="tile"><div class="muted">Level</div><div class="badge ${res.color}">${res.level}</div></div>
+    <div class="tile"><div class="muted">Sentences</div><div>${res.stats.sentences}</div></div>
+    <div class="tile"><div class="muted">Words</div><div>${res.stats.words}</div></div>
+    <div class="tile"><div class="muted">Avg sent. length</div><div>${res.stats.avgLen}</div></div>
+  `;
+  area.appendChild(kpi);
+
+  if(res.issues.length){
+    const list = document.createElement('div'); list.className='list';
+    res.issues.forEach(it=>{
+      const row = document.createElement('div'); row.className='item';
+      row.innerHTML = `<span class="${it.severity}">●</span> ${it.msg}`;
+      list.appendChild(row);
+    });
+    area.appendChild(list);
+  }else{
+    const ok = document.createElement('div'); ok.className='item';
+    ok.innerHTML='✅ Looks clean! Proceed to skill boosters.';
+    area.appendChild(ok);
+  }
+
+  const tips = document.createElement('div'); tips.className='item';
+  tips.innerHTML = `<b>Suggested next focus:</b> ${
+    res.level==='Starter'?'Capitalization, basic punctuation, simple sentences':
+    res.level==='Builder'?'Complex sentences, transitions, agreement finesse':
+    'Style, cohesion, genre formatting'
+  }`;
+  area.appendChild(tips);
+}
+
+function renderPlan(plan){
+  const area = $('planArea'); area.innerHTML='';
+  plan.forEach(ph=>{
+    const card = document.createElement('div'); card.className='item';
+    const units = ph.units.map(u=>`<li>${u.name} — <span class="muted">${u.tasks.join(' · ')}</span></li>`).join('');
+    card.innerHTML = `<b>${ph.name}</b><ul style="margin:8px 0 0 18px">${units}</ul>`;
+    area.appendChild(card);
+  });
+}
+
+/* ========= HOOKS ========= */
+$('textInput').addEventListener('input', (e)=>{
+  const t = e.target.value;
+  if(!t.trim()){ $('detectedType').textContent='—'; return; }
+  $('detectedType').textContent = detectType(t);
+});
+
+$('analyzeBtn').onclick=()=>{
+  const text = $('textInput').value.trim();
+  if(!text){ alert('Paste some text first'); return; }
+  const auto = detectType(text);
+  const manual = $('typeOverride').value;
+  const finalType = manual || auto;
+  $('detectedType').textContent = finalType;
+
+  const res = analyze(text);
+  renderAnalysis(res, auto, finalType);
+  const plan = planFor(res.level, finalType);
+  renderPlan(plan);
+};
+</script>
+</body>
+</html>
